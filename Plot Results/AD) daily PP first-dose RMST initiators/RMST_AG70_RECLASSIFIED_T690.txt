@@ -1,0 +1,23 @@
+Datensatz=reclassified | Jahrgang=1953 | TAU=690 (administrativ zensiert) | Ende=2022-12-01 | N_BOOT=500 | ohne Geschlecht
+--- Regel bei Gleichstand: death_first ---
+Initiierende: 114,610 von 114,610 ersten Dosen; Anteil mit Follow-up bis Tag 690: 0.4%
+Delta RMST(690): 16.064 Tage je Geimpftem [95%-KI 14.593; 17.440]
+Risikoverhaeltnis Tage 0-13: 0.369 [0.281; 0.475]
+Risikoverhaeltnis Tage 14-27: 0.416 [0.313; 0.534]
+Risikoverhaeltnis Tage 28-59: 0.313 [0.252; 0.386]
+Risikoverhaeltnis Tage 60-89: 0.303 [0.238; 0.378]
+Risikoverhaeltnis Tage 90-179: 0.355 [0.305; 0.407]
+Risikoverhaeltnis Tage 180-364: 0.339 [0.307; 0.375]
+Risikoverhaeltnis Tage 365-539: 0.530 [0.468; 0.602]
+Risikoverhaeltnis Tage 540-689: 0.666 [0.451; 0.947]
+--- Regel bei Gleichstand: dose_first ---
+Initiierende: 114,610 von 114,610 ersten Dosen; Anteil mit Follow-up bis Tag 690: 0.4%
+Delta RMST(690): 16.064 Tage je Geimpftem [95%-KI 14.593; 17.440]
+Risikoverhaeltnis Tage 0-13: 0.369 [0.281; 0.475]
+Risikoverhaeltnis Tage 14-27: 0.416 [0.313; 0.534]
+Risikoverhaeltnis Tage 28-59: 0.313 [0.252; 0.386]
+Risikoverhaeltnis Tage 60-89: 0.303 [0.238; 0.378]
+Risikoverhaeltnis Tage 90-179: 0.355 [0.305; 0.407]
+Risikoverhaeltnis Tage 180-364: 0.339 [0.307; 0.375]
+Risikoverhaeltnis Tage 365-539: 0.530 [0.468; 0.602]
+Risikoverhaeltnis Tage 540-689: 0.666 [0.451; 0.947]

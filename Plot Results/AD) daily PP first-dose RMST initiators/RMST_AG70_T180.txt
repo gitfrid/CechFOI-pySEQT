@@ -1,0 +1,19 @@
+Datensatz=real | Jahrgang=1953 | TAU=180 (nur volles Follow-up) | Ende=2022-12-01 | N_BOOT=500 | ohne Geschlecht
+--- Regel bei Gleichstand: death_first ---
+Initiierende: 113,503 von 113,584 ersten Dosen; Anteil mit Follow-up bis Tag 180: 100.0%
+Delta RMST(180): 1.220 Tage je Geimpftem [95%-KI 1.093; 1.360]
+Summe Lebenstage: 138,461 [124,050; 154,337]
+Risikoverhaeltnis Tage 0-13: 0.168 [0.102; 0.247]
+Risikoverhaeltnis Tage 14-27: 0.299 [0.218; 0.391]
+Risikoverhaeltnis Tage 28-59: 0.252 [0.202; 0.315]
+Risikoverhaeltnis Tage 60-89: 0.282 [0.223; 0.349]
+Risikoverhaeltnis Tage 90-179: 0.330 [0.283; 0.377]
+--- Regel bei Gleichstand: dose_first ---
+Initiierende: 113,503 von 113,584 ersten Dosen; Anteil mit Follow-up bis Tag 180: 100.0%
+Delta RMST(180): 1.220 Tage je Geimpftem [95%-KI 1.093; 1.360]
+Summe Lebenstage: 138,461 [124,050; 154,337]
+Risikoverhaeltnis Tage 0-13: 0.168 [0.102; 0.247]
+Risikoverhaeltnis Tage 14-27: 0.299 [0.218; 0.391]
+Risikoverhaeltnis Tage 28-59: 0.252 [0.202; 0.315]
+Risikoverhaeltnis Tage 60-89: 0.282 [0.223; 0.349]
+Risikoverhaeltnis Tage 90-179: 0.330 [0.283; 0.377]
