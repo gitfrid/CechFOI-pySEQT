@@ -12,8 +12,6 @@ Simulations and a reclassification dataset serve as stress tests: does the metho
 
 The scripts can be adapted to other age groups by changing `AGE`. Small age groups may not support long follow-up.
 
-**Results**  [WiKi](https://github.com/gitfrid/CzechFOI-DRATE-OPENSCI/wiki)
-
 ---
 
 ## Workflow Overview
@@ -130,22 +128,22 @@ Shaded bands are 95 % bootstrap intervals (ΔRMST only). The dotted vertical lin
 
 ## Scripts
 
-All scripts are in the [Py Scripts folder](https://github.com/gitfrid/CzechFOI-DRATE-OPENSCI/tree/main/Py%20Scripts).
+All scripts are in the [Py Scripts folder](https://github.com/gitfrid/CechFOI-pySEQT/tree/main/Py%20Scripts).
 
 ### Data processing
 
-- [AA) Export AG ALL from Czech FOI.py](https://github.com/gitfrid/CzechFOI-DRATE-OPENSCI/blob/main/Py%20Scripts/AA%29%20Export%20AG%20ALL%20from%20Czech%20FOI.py)
+- [AA) Export AG ALL from Czech FOI.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/AA)%20Export%20AG%20ALL%20from%20Czech%20FOI.py)
   Exports age-group-specific data into individual CSV files.
-- [AA) real_data_sim_dose_reclassified_DeathOrAlive_uvx_as_vx.py](https://github.com/gitfrid/CzechFOI-DRATE-OPENSCI/blob/main/Py%20Scripts/AA%29%20real_data_sim_dose_reclassified_DeathOrAlive_uvx_as_vx.py)
+- [AA) real_data_sim_dose_reclassified_DeathOrAlive_uvx_as_vx.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/AA)%20real_data_sim_dose_reclassified_DeathOrAlive_uvx_as_vx.py)
   Creates the reclassified dataset.
-- [AA) simulate deaths doseschedule and bias all AG.py](https://github.com/gitfrid/CzechFOI-DRATE-OPENSCI/blob/main/Py%20Scripts/AA%29%20simulate%20deaths%20doseschedule%20and%20bias%20all%20AG.py)
+- [AA) simulate deaths doseschedule and bias all AG.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/AA)%20simulate%20deaths%20doseschedule%20and%20bias%20all%20AG.py)
   Creates the simulated null-effect dataset.
 
 ### RMST analysis
 
-- [daily_PP_first_dose_RMST_plots.py](https://github.com/gitfrid/CzechFOI-DRATE-OPENSCI/blob/main/Py%20Scripts/daily_PP_first_dose_RMST_plots.py)
+- [AC) pySEQT daily_PP_first_dose_RMST_plots.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/AC)%20pySEQT%20daily_PP_first_dose_RMST_plots.py)
   Sequential target-trial RMST analysis for all three datasets (CSV, logs, interactive HTML plots).
-- [make_readme_assets.py](https://github.com/gitfrid/CzechFOI-DRATE-OPENSCI/blob/main/Py%20Scripts/make_readme_assets.py)
+- [make_readme_assets.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/make_readme_assets.py)
   Creates the PNG plots and the results table in this file.
 
 ```bash
