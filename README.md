@@ -1,4 +1,4 @@
-## PART II: RMST Research & Methodological Comparisons
+## RMST Research & Methodological Comparisons
 
 ## Motivation
 
