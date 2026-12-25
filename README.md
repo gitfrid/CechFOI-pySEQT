@@ -2,7 +2,7 @@
 
 ## Motivation
 
-While Part I audits the *data*, Part II asks what an **RMST analysis** of these data can and cannot show about survival after the first COVID-19 vaccine dose.
+This Repo asks what an **RMST analysis** of these data can and cannot show about survival after the first COVID-19 vaccine dose.
 
 Hazard ratios and classic VE measures are relative and can be hard to interpret when follow-up differs between groups. RMST summarizes **how long people lived**, on average, within a fixed period.
 
