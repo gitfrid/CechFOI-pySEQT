@@ -79,7 +79,11 @@ Two horizons are reported:
 ## Results
 
 <!-- RESULTS:START -->
-*Run `make_readme_assets.py` to fill this table.*
+| Dataset | ΔRMST 180 days [95 % CI] | ΔRMST long horizon [95 % CI] | Mortality ratio days 0–13 [95 % CI] |
+|---|---|---|---|
+| real | 1.22 [1.09; 1.36] | 17.07 [15.63; 18.55] (t = 689) | 0.168 [0.102; 0.247] |
+| sim | 0.01 [-0.09; 0.11] | -0.18 [-1.19; 0.66] (t = 689) | 0.922 [0.721; 1.157] |
+| reclassified | 1.07 [0.94; 1.21] | 16.06 [14.59; 17.44] (t = 690) | 0.369 [0.281; 0.475] |
 <!-- RESULTS:END -->
 
 ### ΔRMST(t), long horizon
