@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
+"""f
 Taegliche sequentielle Target Trials (Per-Protocol), erste Dosis, mit Plots.
 
 Frage: Wie viele Lebenstage (innerhalb von TAU Tagen nach der ersten Dosis)
@@ -40,7 +40,7 @@ AGE_REF_YEAR = 2023                  # -> Geburtsjahrgang 1953
 STUDY_START = date(2020, 1, 1)
 
 DATA_SETS = ["real", "sim", "reclassified"]   # werden nacheinander gerechnet
-BASE = Path(r"C:\CechFOI-pySEQT")
+BASE = Path(r"C:\github\CechFOI-pySEQT")
 TERRA = BASE / "Terra"
 DATA_CONFIG = {
     "real": (TERRA / f"Vesely_106_202403141131_AG{AGE}.csv", ""),
@@ -66,8 +66,8 @@ CUTS = [0, 14, 28, 60, 90, 180, 365, 540, 700]   # Intervalle fuer Risikoverhael
 N_BOOT = 500                         # Bootstrap auf Personenebene (mind. 1)
 SEED = 20251231
 
-OUT_DIR = BASE / "Plot Results" / "AD) daily PP first-dose RMST initiators"
-NAME = "AD) daily PP first-dose RMST"
+OUT_DIR = BASE / "Plot Results" / "AC) daily PP first-dose RMST initiators"
+NAME = "AC) daily PP first-dose RMST"
 NEVER = 10**7                        # Sentinel: kein Tod / keine Dosis
 
 
