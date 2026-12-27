@@ -167,16 +167,16 @@ All scripts are in the [Py Scripts folder](https://github.com/gitfrid/CechFOI-py
 
 ### RMST analysis
 
-- [AC) pySEQT daily_PP_first_dose_RMST_plots.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/AC%29%20pySEQT%20daily_PP_first_dose_RMST_plots.py)
+- [AC) daily_PP_first_dose_RMST_plots.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/AC%29%%20daily_PP_first_dose_RMST_plots.py)
   Sequential target-trial RMST analysis for all three datasets (CSV, logs, interactive HTML plots).
+
+- [AD) daily PP first-dose RMST pySEQTarget.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/AD%29%20daily%20PP%20first-dose%20RMST%20pySEQTarget.py)
+  Sequential target-trial RMST analysis for all three datasets (CSV, logs, interactive HTML plots).
+  Using Hernan Group Library [pySEQTarget - Sequential Target Trial Emulation](https://github.com/CausalInference/pySEQTarget)
+  
 - [make_readme_assets.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/make_readme_assets.py)
   Creates the PNG plots and the results table in this file.
 
-```bash
-pip install numpy pandas plotly matplotlib
-python "Py Scripts/daily_PP_first_dose_RMST_plots.py"
-python "Py Scripts/make_readme_assets.py"
-```
 
 ## References
 
