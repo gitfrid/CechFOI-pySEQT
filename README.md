@@ -163,7 +163,7 @@ All scripts are in the [`Py Scripts`](Py%20Scripts/) folder. Run order: `AA` (ex
 ### RMST analysis
 
 - [`AC) daily_PP_first_dose_RMST_plots.py`](Py%20Scripts/AC%29%20daily_PP_first_dose_RMST_plots.py) — sequential target-trial RMST analysis for all three datasets (CSV, logs, interactive HTML plots).
-- [`AD) daily PP first-dose RMST pySEQTarget.py`](Py%20Scripts/AD%29%20daily%20PP%20first-dose%20RMST%20pySEQTarget.py) — same analysis using the "O’Dea, Palmer, Szmulewicz und Hernán" library [pySEQTarget — Sequential Target Trial Emulation](https://github.com/CausalInference/pySEQTarget).
+- [`AD) daily PP first-dose RMST pySEQTarget.py`](Py%20Scripts/AD%29%20daily%20PP%20first-dose%20RMST%20pySEQTarget.py) — same analysis using the "O’Dea, Palmer, Szmulewicz Hernán" library [pySEQTarget — Sequential Target Trial Emulation](https://github.com/CausalInference/pySEQTarget).
 
 ### README assets
 
