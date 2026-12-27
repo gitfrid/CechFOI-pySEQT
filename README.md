@@ -172,7 +172,7 @@ All scripts are in the [Py Scripts folder](https://github.com/gitfrid/CechFOI-py
 
 - [AD) daily PP first-dose RMST pySEQTarget.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/AD%29%20daily%20PP%20first-dose%20RMST%20pySEQTarget.py)
   Sequential target-trial RMST analysis for all three datasets (CSV, logs, interactive HTML plots).
-  Using "Hernan Group" Library [pySEQTarget - Sequential Target Trial Emulation](https://github.com/CausalInference/pySEQTarget)
+  Using "Hernán/Robins Group" Library [pySEQTarget - Sequential Target Trial Emulation](https://github.com/CausalInference/pySEQTarget)
   
 - [make_readme_assets.py](https://github.com/gitfrid/CechFOI-pySEQT/blob/main/Py%20Scripts/make_readme_assets.py)
   Creates the PNG plots and the results table in this file.
