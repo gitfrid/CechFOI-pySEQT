@@ -169,7 +169,10 @@ All scripts are in the [`Py Scripts`](Py%20Scripts/) folder. Run order: `AA` (ex
 
 - [`make_readme_assets.py`](Py%20Scripts/make_readme_assets.py) — creates the PNG plots and the results table in this file:
 
+### Raw Czech-FOI Dataset (not included repository)  
+Vesely_106_202403141131.csv (~1.9 GB) [Download via Freedom of Information request](https://github.com/PalackyUniversity/uzis-data-analysis/blob/main/data/Vesely_106_202403141131.tar.xz) 
 
+**Science that does not share anonymized data or the used code risks becoming dogmatic.**
 ## References
 
 - Hernán MA, Robins JM. Using big data to emulate a target trial when a randomized trial is not available. *Am J Epidemiol.* 2016;183(8):758–764. [doi:10.1093/aje/kwv254](https://doi.org/10.1093/aje/kwv254) · [PMC4832051](https://pmc.ncbi.nlm.nih.gov/articles/PMC4832051/)
