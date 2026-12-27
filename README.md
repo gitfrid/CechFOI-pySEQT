@@ -180,5 +180,5 @@ All scripts are in the [Py Scripts folder](https://github.com/gitfrid/CechFOI-py
 
 ## References
 
-- Hernán MA, Robins JM. Using big data to emulate a target trial when a randomized trial is not available. *Am J Epidemiol.* 2016;183(8):758–764. [doi:10.1093/aje/kwv254](https://pmc.ncbi.nlm.nih.gov/articles/PMC4832051/)
+- Hernán MA, Robins JM. Using big data to emulate a target trial when a randomized trial is not available. *Am J Epidemiol.* 2016;183(8):758–764. [PubMed PMC483205](https://pmc.ncbi.nlm.nih.gov/articles/PMC4832051/)
 - Fürst T, Bazalová A, Fryčák T, Janošek J. Does the healthy vaccinee bias rule them all? *Int J Infect Dis.* 2024;142:106976. [doi:10.1016/j.ijid.2024.02.019](https://doi.org/10.1016/j.ijid.2024.02.019)
