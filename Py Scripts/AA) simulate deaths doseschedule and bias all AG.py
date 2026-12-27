@@ -53,9 +53,9 @@ Author: AI / drifting Date: 2025-12 Version: 1
 # ==============================================================================
 # CONFIGURATION
 # ==============================================================================
-INPUT_FOLDER = r"C:\github\CzechFOI-DRATE-OPENSCI\Terra"
-OUTPUT_FOLDER = r"C:\github\CzechFOI-DRATE-OPENSCI\Terra"
-PLOT_OUTPUT_FOLDER = r"C:\github\CzechFOI-DRATE-OPENSCI\Plot Results\AA) simulate deaths doseschedule and bias"
+INPUT_FOLDER = r"C:\github\CechFOI-pySEQT\Terra"
+OUTPUT_FOLDER = r"C:\github\CechFOI-pySEQT\Terra"
+PLOT_OUTPUT_FOLDER = r"C:\github\CechFOI-pySEQT\Plot Results\AA) simulate deaths doseschedule and bias"
 
 START_DATE = pd.Timestamp('2020-01-01')
 DOSE_DATE_COLS = [f'Datum_{i}' for i in range(1, 8)]  # columns for vaccine doses
@@ -189,38 +189,41 @@ def plot_intervals_comparison(df_sim, df_real, DOSE_DATE_COLS, output_html):
     fig.write_html(output_html)
     print(f"Inter-dose interval comparison saved: {output_html}")
 
-def validate_hr_is_one(df_sim, min_vax_count=5, min_event_count=1):
+def validate_hr_is_one(df_sim, end_measure, min_vax_count=5, min_event_count=1):
     """
-    Fit a minimal Cox proportional hazards model to validate HR ≈ 1.
-    Skips fitting if insufficient vaccinated subjects or events.
-    """
-    df_sim = df_sim.copy()
-    df_sim['first_dose_day'] = df_sim[[c for c in DOSE_DATE_COLS]].apply(
-        lambda r: (r - START_DATE).dt.days.min(), axis=1
-    )
-    df_sim['death_day'] = df_sim['death_day'].fillna(df_sim['death_day'].max())
-    df_sim['t0'] = 0
-    df_sim['t1'] = df_sim['death_day']
-    df_sim['event'] = np.where(df_sim['DatumUmrti'].notna(), 1, 0)
-    df_sim['vaccinated'] = np.where(df_sim['first_dose_day'].notna(), 1, 0)
+    Cox model with TIME-VARYING exposure to check HR ≈ 1.
 
-    n_vax = df_sim['vaccinated'].sum()
-    n_events = df_sim['event'].sum()
-    if n_vax < min_vax_count or n_events < min_event_count:
-        print(f"[VALIDATION] Skipping Cox model: only {n_vax} vaccinated and {n_events} events.")
+    Time scale is calendar time (days since START_DATE), so every risk set
+    compares people on the same day. Each person counts as unvaccinated before
+    the first dose and as vaccinated from the dose day on. Treating "ever
+    vaccinated" as known from day 0 would create immortal time bias.
+    """
+    n = len(df_sim)
+    dose = ((df_sim[DOSE_DATE_COLS].min(axis=1) - START_DATE).dt.days).to_numpy(float)
+    death = df_sim['death_day'].to_numpy(float)
+    event = ~np.isnan(death)
+    stop = np.where(event, death, end_measure) + 0.5     # day d covers (d-0.5, d+0.5]
+    cut = dose - 0.5                                     # vaccinated from the dose day on
+    vax = ~np.isnan(dose) & (cut < stop)
+
+    if vax.sum() < min_vax_count or event.sum() < min_event_count:
+        print(f"[VALIDATION] Skipping Cox model: only {vax.sum()} vaccinated and {event.sum()} events.")
         return
 
-    tv = df_sim[['Rok_narozeni', 't0', 't1', 'event', 'vaccinated']].rename(columns={'Rok_narozeni': 'id'})
-    tv['id'] = tv['id'].astype(str)
-    mask_zero_length = (tv['t0'] == tv['t1']) & (tv['event'] == 1)
-    if mask_zero_length.any():
-        tv.loc[mask_zero_length, 't1'] += 0.5
-        print(f"[VALIDATION] Added 0.5 days to {mask_zero_length.sum()} zero-length intervals for Cox model.")
+    ids = np.arange(n)
+    before = pd.DataFrame({'id': ids, 't0': -0.5, 't1': np.where(vax, cut, stop),
+                           'event': np.where(vax, 0, event.astype(int)), 'vaccinated': 0})
+    after = pd.DataFrame({'id': ids[vax], 't0': cut[vax], 't1': stop[vax],
+                          'event': event[vax].astype(int), 'vaccinated': 1})
+    tv = pd.concat([before, after], ignore_index=True)
+    tv = tv[tv['t1'] > tv['t0']]
+
     cox = CoxTimeVaryingFitter()
     try:
         cox.fit(tv, id_col='id', start_col='t0', stop_col='t1', event_col='event')
-        hr = np.exp(cox.params_['vaccinated'])
-        print(f"[VALIDATION] Estimated HR (vaccinated vs unvaccinated): {hr:.3f}")
+        row = cox.summary.loc['vaccinated']
+        print(f"[VALIDATION] HR (vaccinated vs unvaccinated): {row['exp(coef)']:.3f} "
+              f"[95% CI {row['exp(coef) lower 95%']:.3f}; {row['exp(coef) upper 95%']:.3f}]")
     except Exception as e:
         print(f"[VALIDATION] Cox model failed: {e}")
 
@@ -266,7 +269,7 @@ def run_sim_bias_all_ages():
         save_daily_dose_counts(df_sim, df, DOSE_DATE_COLS, END_MEASURE, daily_dose_csv)
         plot_daily_doses(df_sim, df, DOSE_DATE_COLS, END_MEASURE, plot_html)
         plot_intervals_comparison(df_sim, df, DOSE_DATE_COLS, interval_html)
-        validate_hr_is_one(df_sim)
+        validate_hr_is_one(df_sim, END_MEASURE)
 
 # ==============================================================================
 # ENTRY POINT

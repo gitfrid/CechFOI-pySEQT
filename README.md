@@ -105,6 +105,7 @@ Two horizons are reported:
 
 ![Comparison AC](docs/rmst_seqtrial/ac_comparison_delta.png)
 
+
 ### AD) pySEQTarget
 
 **ΔRMST(t), long horizon**

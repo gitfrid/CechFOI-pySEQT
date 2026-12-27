@@ -13,8 +13,9 @@ for downstream empirical survival analysis.
 
 # === CONFIGURATION ===
 INPUT_CSV = r"C:\CzechFOI-DRATE-OPENSCI\Terra\Vesely_106_202403141131.csv"
-OUTPUT_DIR = r"C:\github\CzechFOI-DRATE-OPENSCI\Terra"
+OUTPUT_DIR = r"C:\github\CechFOI-pySEQT\Terra"
 REFERENCE_YEAR = 2023
+AGES = [70]  # age groups to export
 DOSE_DATE_COLS = [f'Datum_{i}' for i in range(1, 8)]
 NEEDED_COLS = ['Rok_narozeni', 'DatumUmrti'] + DOSE_DATE_COLS
 
@@ -27,7 +28,8 @@ def parse_dates(df):
     return df
 
 def calculate_age(df):
-    df["Age"] = REFERENCE_YEAR - df["Rok_narozeni"].astype(int)
+    birth = pd.to_numeric(df["Rok_narozeni"], errors="coerce")
+    df["Age"] = (REFERENCE_YEAR - birth).astype("Int64")  # missing birth year stays empty
     return df
 
 def format_dates_for_csv(df):
@@ -47,11 +49,7 @@ def filter_and_save_all_ages():
     ages = df["Age"].dropna().unique()
     print(f"🔎 Found {len(ages)} unique ages: {sorted(ages)}")
 
-    ages = [70]  # Only process age 70
-    print(f"🔎 Processing only Age {ages[0]}")
-
-    #for age in sorted(ages):
-    for age in [50]:
+    for age in AGES:
         df_age = df[df["Age"] == age].copy()
         df_age = format_dates_for_csv(df_age)
 

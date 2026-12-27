@@ -43,7 +43,8 @@ def find_repo_root() -> Path:
         Path(r"C:\github\CechFOI-pySEQT"),
     )
     for candidate in candidates:
-        if (candidate / "README.md").exists():
+        # "Plot Results" marks the root; a README.md may also lie in "Py Scripts".
+        if (candidate / "Plot Results").is_dir():
             return candidate
     return Path(r"C:\github\CechFOI-pySEQT")
 
@@ -362,7 +363,7 @@ def main() -> None:
         plot_md += f"\n### {method}) {method_title}\n\n"
 
         # Delta RMST table
-        plot_md += "ΔRMST(t), long horizon\n"
+        plot_md += "**ΔRMST(t), long horizon**\n\n"
         plot_md += "| real | sim | reclassified |\n"
         plot_md += "| --- | --- | --- |\n"
         plot_md += "|"
@@ -400,7 +401,7 @@ def main() -> None:
         plot_md += "\n\n"
 
         # Survival table
-        plot_md += "Survival curves\n"
+        plot_md += "**Survival curves**\n\n"
         plot_md += "| real | sim | reclassified |\n"
         plot_md += "| --- | --- | --- |\n"
         plot_md += "|"
@@ -443,7 +444,7 @@ def main() -> None:
         plot_md += "\n\n"
 
         # RMST table
-        plot_md += "RMST curves\n"
+        plot_md += "**RMST curves**\n\n"
         plot_md += "| real | sim | reclassified |\n"
         plot_md += "| --- | --- | --- |\n"
         plot_md += "|"
@@ -509,7 +510,7 @@ def main() -> None:
             fname,
         )
 
-        plot_md += f"Comparison ({method})\n"
+        plot_md += f"**Comparison ({method})**\n\n"
         plot_md += f"![Comparison {method}](docs/rmst_seqtrial/{fname})\n\n"
 
     # ------------------------------------------------------------------
@@ -524,7 +525,7 @@ def main() -> None:
             [
                 "| Dataset | ΔRMST 180 days [95 % CI] | ΔRMST long horizon [95 % CI] "
                 "| Mortality ratio days 0–13 [95 % CI] |",
-                "|---|---|---|---|",
+                "|---|---:|---:|---:|",
                 *rows_ac,
             ]
         )

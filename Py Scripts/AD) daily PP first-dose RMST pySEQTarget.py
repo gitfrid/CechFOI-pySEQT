@@ -398,7 +398,7 @@ def make_comparison(results: dict, tau: int) -> None:
     fig = go.Figure()
     colors = {"real": "black", "sim": "blue", "reclassified": "orange"}
     for label, res in results.items():
-        fig.add_trace(go.Scatter(x=np.arange(tau + 1), y=rmst(res["s1"]) - rmst(res["s0"]),
+        fig.add_trace(go.Scatter(x=np.arange(res["s1"].size), y=rmst(res["s1"]) - rmst(res["s0"]),
                                  name=label, line=dict(color=colors.get(label, "gray"))))
     fig.add_hline(y=0, line=dict(color="gray", dash="dash"))
     save(fig, "ΔRMST(t): real vs. test datasets", "Days",
@@ -484,7 +484,7 @@ def analyse_dataset(label: str) -> tuple[list[dict], dict]:
 
             make_plots(res, f"{label}, {rule}", tag, tau)
             if rule == "death_first":
-                results[tau] = res
+                results[tau_wanted] = res
 
     return summary, results
 

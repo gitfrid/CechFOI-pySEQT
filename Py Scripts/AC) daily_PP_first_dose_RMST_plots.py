@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""f
+"""
 Daily sequential Target Trials (Per-Protocol), first dose, with plots.
 
 Question: How many days of life (within TAU days after the first dose)
@@ -57,8 +57,7 @@ SAFETY_BUFFER = 30
 
 # Two horizons (days since dose 1 or trial start):
 #  180: only initiators with complete follow-up (as before)
-#  700: all initiators, administratively censored (comparable to the
-#       AC script that evaluates the entire data window)
+#  700: all initiators, administratively censored (uses the entire data window)
 HORIZONS = [(180, True), (700, False)]        # (days, full follow-up required)
 MIN_AT_RISK = 500                    # long horizon ends earlier if
                                      # fewer initiators are observable
@@ -426,9 +425,12 @@ def analyse(label: str) -> dict:
 
     results = {}
     for tau, full in HORIZONS:
-        used = tau if full else horizon_for(cells, counts, first, end, tau)
-        results[tau] = analyse_horizon(label, cells, counts, first, end, used,
-                                       full, total_doses)
+        try:
+            used = tau if full else horizon_for(cells, counts, first, end, tau)
+            results[tau] = analyse_horizon(label, cells, counts, first, end, used,
+                                           full, total_doses)
+        except ValueError as exc:    # e.g. small age group
+            print(f"WARNING: {label}, horizon {tau} skipped: {exc}")
     return results
 
 

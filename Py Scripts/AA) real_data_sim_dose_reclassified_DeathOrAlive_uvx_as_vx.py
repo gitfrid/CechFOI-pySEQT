@@ -69,11 +69,11 @@ FALLBACK_MAX_DAYS = 90  # kept for compatibility; not explicitly used
 
 np.random.seed(RANDOM_SEED)
 
-INPUT_DIR = r"C:\github\CzechFOI-DRATE-OPENSCI\Terra"
-OUTPUT_DIR = r"C:\github\CzechFOI-DRATE-OPENSCI\Terra"
+INPUT_DIR = r"C:\github\CechFOI-pySEQT\Terra"
+OUTPUT_DIR = r"C:\github\CechFOI-pySEQT\Terra"
 
 LOG_PATH = (
-    r"C:\github\CzechFOI-DRATE-OPENSCI\Plot Results"
+    r"C:\github\CechFOI-pySEQT\Plot Results"
     r"\AA) real_data_sim_dose_reclassified_DeathOrAlive_uvx_as_vx"
     r"\AA) real_data_sim_dose_reclassified_DeathOrAlive_uvx_as_vx.txt"
 )
@@ -288,7 +288,8 @@ def compute_extended_epi_outputs(
     assigned_dates,
     strategies,
     age,
-    ptc_label
+    ptc_label,
+    observed_dose1
 ):
     """
     Computes extended epidemiological diagnostics and (optionally) writes them to disk.
@@ -333,7 +334,7 @@ def compute_extended_epi_outputs(
     epi_df["pt_years"] = epi_df["exposure_days"] / 365.25
 
     # Calendar-week dose counts (real vs imputed)
-    real_d1 = df["Datum_1"].dropna()
+    real_d1 = observed_dose1.dropna()
     real_d1_weeks = real_d1.dt.to_period("W").astype(str)
     real_week_counts = real_d1_weeks.value_counts().sort_index()
 
@@ -463,6 +464,7 @@ def reclassify_age_group(age: int):
     # -------------------------------
     # 2. Identify Population-Wide Pool (Alive + Dead)
     # -------------------------------
+    observed_dose1 = df["Datum_1"].copy()  # before imputation, for diagnostics
     unknown_pool = df[df["Datum_1"].isna()].copy()
     n_select = max(1, int(RECLASSIFY_PERCENTAGE * len(unknown_pool)))
     selected_indices = np.random.choice(unknown_pool.index, size=n_select, replace=False)
@@ -533,8 +535,8 @@ def reclassify_age_group(age: int):
     # -------------------------------
     # 6. Exposure audits
     # -------------------------------
-    real_vx_deaths = df.dropna(subset=["Datum_1", "DatumUmrti"])
-    real_days_deaths = (real_vx_deaths["DatumUmrti"] - real_vx_deaths["Datum_1"]).dt.days
+    # df["Datum_1"] now also holds imputed dates, so use the observed copy.
+    real_days_deaths = (df["DatumUmrti"] - observed_dose1).dt.days.dropna()
 
     synth_end = pd.Series(followup_end_dates)
     synth_start = pd.Series(assigned_dates)
@@ -570,7 +572,8 @@ def reclassify_age_group(age: int):
         assigned_dates=assigned_dates,
         strategies=strategies,
         age=age,
-        ptc_label=ptc_label
+        ptc_label=ptc_label,
+        observed_dose1=observed_dose1
     )
 
     # -------------------------------
@@ -584,10 +587,12 @@ def reclassify_age_group(age: int):
     logmsg(f"Assignment strategies:      {pd.Series(strategies).value_counts().to_dict()}")
 
     if not real_days_deaths.empty:
+        synth_death_days = synth_days_all[df.loc[assigned_indices, "DatumUmrti"].notna().to_numpy()]
         logmsg(
-            f"Mean exposure (real deaths / all synth): "
-            f"{real_days_deaths.mean():.1f} / {synth_days_all.mean():.1f} days"
+            f"Mean days from dose 1 to death (real / imputed): "
+            f"{real_days_deaths.mean():.1f} / {synth_death_days.mean():.1f}"
         )
+        logmsg(f"Mean exposure, all imputed (deaths and survivors): {synth_days_all.mean():.1f} days")
         logmsg(
             f"Quantiles real (25/50/75): "
             f"{r_q[0.25]:.0f} / {r_q[0.5]:.0f} / {r_q[0.75]:.0f}"
