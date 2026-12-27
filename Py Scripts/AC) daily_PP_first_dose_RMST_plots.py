@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """f
-Taegliche sequentielle Target Trials (Per-Protocol), erste Dosis, mit Plots.
+Daily sequential Target Trials (Per-Protocol), first dose, with plots.
 
-Frage: Wie viele Lebenstage (innerhalb von TAU Tagen nach der ersten Dosis)
-haben die tatsaechlich Geimpften mehr als fuer "TAU Tage keine erste Dosis"
-geschaetzt, an ihren tatsaechlichen Impftagen?
+Question: How many days of life (within TAU days after the first dose)
+do the actually vaccinated have more than estimated for "TAU days no first dose",
+on their actual vaccination days?
 
-Strategie 1: erste Dosis am Trial-Tag t.
-Strategie 0: keine erste Dosis; spaetere Impfung -> Zensierung an diesem Tag.
-Zielpopulation: die tatsaechlichen Initiierenden (ATT-artiger Kontrast).
+Strategy 1: first dose on trial day t.
+Strategy 0: no first dose; later vaccination -> censoring on that day.
+Target population: the actual initiators (ATT-like contrast).
 
-Schaetzer (stratifiziert nach Kalendertag, ohne Splines und Gewichte):
-  h0(d)    = Tode Ungeimpfter am Tag d / Ungeimpfte unter Risiko am Tag d
-  S0(k|t)  = Produkt_{j<k} [1 - h0(t+j)]
-  S1(k)    = Anteil der Initiierenden, die k Tage nach Dosis 1 leben
-  S0(k)    = Mittel der S0(k|t), gewichtet mit den Initiierenden n(t)
+Estimator (stratified by calendar day, without splines and weights):
+  h0(d)    = deaths of unvaccinated on day d / unvaccinated at risk on day d
+  S0(k|t)  = Product_{j<k} [1 - h0(t+j)]
+  S1(k)    = Proportion of initiators alive k days after dose 1
+  S0(k)    = Mean of S0(k|t), weighted by the initiators n(t)
 
-KEINE Geschlechtsadjustierung (Eingabedateien ohne Geschlecht).
-NICHT kontrolliert: Healthy-Vaccinee-Effekt, Gebrechlichkeit, akute Krankheit.
+NO sex adjustment (input files without sex).
+NOT controlled: Healthy-Vaccinee effect, frailty, acute illness.
 
-Benoetigt: pip install numpy pandas plotly
+Requires: pip install numpy pandas plotly
 """
 
 from __future__ import annotations
@@ -33,13 +33,13 @@ import pandas as pd
 import plotly.graph_objects as go
 
 # =============================================================================
-# KONFIGURATION
+# CONFIGURATION
 # =============================================================================
 AGE = 70
-AGE_REF_YEAR = 2023                  # -> Geburtsjahrgang 1953
+AGE_REF_YEAR = 2023                  # -> birth cohort 1953
 STUDY_START = date(2020, 1, 1)
 
-DATA_SETS = ["real", "sim", "reclassified"]   # werden nacheinander gerechnet
+DATA_SETS = ["real", "sim", "reclassified"]   # processed sequentially
 BASE = Path(r"C:\github\CechFOI-pySEQT")
 TERRA = BASE / "Terra"
 DATA_CONFIG = {
@@ -50,32 +50,32 @@ DATA_CONFIG = {
                      "_RECLASSIFIED"),
 }
 
-# Administratives Ende (exklusiv). None = je Datensatz abgeleitet:
-# min(letzter Tod, letzte erste Dosis) - SAFETY_BUFFER Tage.
+# Administrative end (exclusive). None = derived per dataset:
+# min(last death, last first dose) - SAFETY_BUFFER days.
 ADMIN_END_EXCLUSIVE: date | None = None
 SAFETY_BUFFER = 30
 
-# Zwei Horizonte (Tage seit Dosis 1 bzw. Trial-Start):
-#  180: nur Initiierende mit vollstaendigem Follow-up (wie bisher)
-#  700: alle Initiierenden, administrativ zensiert (vergleichbar mit dem
-#       AC-Skript, das das gesamte Datenfenster auswertet)
-HORIZONS = [(180, True), (700, False)]        # (Tage, volles Follow-up noetig)
-MIN_AT_RISK = 500                    # langer Horizont endet frueher, wenn
-                                     # weniger Initiierende beobachtbar sind
-CUTS = [0, 14, 28, 60, 90, 180, 365, 540, 700]   # Intervalle fuer Risikoverhaeltnis
-N_BOOT = 500                         # Bootstrap auf Personenebene (mind. 1)
+# Two horizons (days since dose 1 or trial start):
+#  180: only initiators with complete follow-up (as before)
+#  700: all initiators, administratively censored (comparable to the
+#       AC script that evaluates the entire data window)
+HORIZONS = [(180, True), (700, False)]        # (days, full follow-up required)
+MIN_AT_RISK = 500                    # long horizon ends earlier if
+                                     # fewer initiators are observable
+CUTS = [0, 14, 28, 60, 90, 180, 365, 540, 700]   # intervals for risk ratio
+N_BOOT = 500                         # person-level bootstrap (min. 1)
 SEED = 20251231
 
 OUT_DIR = BASE / "Plot Results" / "AC) daily PP first-dose RMST initiators"
 NAME = "AC) daily PP first-dose RMST"
-NEVER = 10**7                        # Sentinel: kein Tod / keine Dosis
+NEVER = 10**7                        # Sentinel: no death / no dose
 
 
 # =============================================================================
-# DATEN
+# DATA
 # =============================================================================
 def to_day(text: pd.Series) -> tuple[np.ndarray, np.ndarray]:
-    """Tage seit STUDY_START; zweites Ergebnis markiert unlesbare Eintraege."""
+    """Days since STUDY_START; second result marks unreadable entries."""
     clean = text.fillna("").str.strip()
     parsed = pd.to_datetime(clean.str[:10], format="%Y-%m-%d", errors="coerce")
     days = (parsed - pd.Timestamp(STUDY_START)).dt.days
@@ -90,7 +90,7 @@ def load_people(path: Path) -> tuple[pd.DataFrame, int]:
     raw.columns = raw.columns.str.strip()
     missing = wanted - set(raw.columns)
     if missing:
-        raise ValueError(f"Fehlende Spalten: {sorted(missing)}")
+        raise ValueError(f"Missing columns: {sorted(missing)}")
 
     birth = pd.to_numeric(raw["Rok_narozeni"], errors="coerce")
     raw = raw[birth == AGE_REF_YEAR - AGE]
@@ -99,12 +99,12 @@ def load_people(path: Path) -> tuple[pd.DataFrame, int]:
     dose, bad_dose = to_day(raw["Datum_1"])
     keep = ~(bad_death | bad_dose)
     if not keep.all():
-        print(f"WARNUNG: {(~keep).sum():,} Zeilen mit unlesbarem Datum entfernt.")
+        print(f"WARNING: {(~keep).sum():,} rows with unreadable dates removed.")
 
     people = pd.DataFrame({"death": death, "dose": dose})[keep].copy()
 
     if people.empty:
-        raise ValueError("Keine Personen im gewaehlten Geburtsjahrgang.")
+        raise ValueError("No persons in the selected birth cohort.")
 
     last_death = int(people.loc[people.death < NEVER, "death"].max())
     last_dose = int(people.loc[people.dose < NEVER, "dose"].max())
@@ -115,49 +115,49 @@ def load_people(path: Path) -> tuple[pd.DataFrame, int]:
 
     origin = pd.Timestamp(STUDY_START)
     as_date = lambda d: (origin + pd.Timedelta(days=int(d))).date()
-    print(f"Letzter Tod: {as_date(last_death)} | letzte erste Dosis: "
-          f"{as_date(last_dose)} | Ende (exklusiv): {as_date(end)}")
+    print(f"Last death: {as_date(last_death)} | last first dose: "
+          f"{as_date(last_dose)} | End (exclusive): {as_date(end)}")
 
-    # Vollstaendigkeitskontrolle: ein Abfall am Ende spricht fuer Meldeverzug.
+    # Completeness check: a drop at the end suggests reporting delay.
     deaths = people.loc[people.death < NEVER, "death"]
     months = (origin + pd.to_timedelta(deaths, unit="D")).dt.to_period("M")
-    print("Tode je Monat (letzte 12 Monate der Daten):")
+    print("Deaths per month (last 12 months of data):")
     print(months.value_counts().sort_index().tail(12).to_string())
 
-    # Ereignisse ab dem administrativen Ende existieren fuer die Analyse nicht.
+    # Events after the administrative end do not exist for the analysis.
     people.loc[people.death >= end, "death"] = NEVER
     people.loc[people.dose >= end, "dose"] = NEVER
 
     both = (people.death < NEVER) & (people.dose < NEVER)
-    print(f"Personen: {len(people):,} | Tode: {(people.death < NEVER).sum():,} "
-          f"| erste Dosen: {(people.dose < NEVER).sum():,}")
-    print(f"Tod und Dosis am selben Tag: "
+    print(f"Persons: {len(people):,} | Deaths: {(people.death < NEVER).sum():,} "
+          f"| first doses: {(people.dose < NEVER).sum():,}")
+    print(f"Death and dose on the same day: "
           f"{(both & (people.death == people.dose)).sum():,} | "
-          f"Dosis NACH Todesdatum (Datenfehler): "
+          f"Dose AFTER death date (data error): "
           f"{(both & (people.dose > people.death)).sum():,}")
     early_doses = (people.dose < (date(2020, 12, 1) - STUDY_START).days).sum()
     if early_doses:
-        print(f"WARNUNG: {early_doses:,} erste Dosen vor dem 2020-12-01.")
+        print(f"WARNING: {early_doses:,} first doses before 2020-12-01.")
     return people, end
 
 
 def to_cells(people: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """Gleiche (Tod, Dosis) zusammenfassen: exakt und schnell."""
+    """Summarize identical (death, dose) pairs: exact and fast."""
     counts = people.value_counts(["death", "dose"], sort=False)
     cells = np.array(counts.index.to_list(), dtype=np.int64)
     return cells, counts.to_numpy(np.int64)
 
 
 # =============================================================================
-# SCHAETZER
+# ESTIMATOR
 # =============================================================================
 def estimate(cells, weight, first: int, end: int, dose_first: bool,
              tau: int, full: bool):
     """
-    Liefert S1, S0 (Laenge tau+1, S(0)=1), die Zahl der Initiierenden und den
-    Anteil, dessen Follow-up bis Tag 1..tau reicht.
-    Bei full=False werden Initiierende am Datenende zensiert (Kaplan-Meier);
-    bei vollem Follow-up sind beide Varianten identisch.
+    Returns S1, S0 (length tau+1, S(0)=1), the number of initiators and the
+    proportion whose follow-up reaches day 1..tau.
+    If full=False, initiators are censored at the data end (Kaplan-Meier);
+    with full follow-up, both variants are identical.
     """
     n_days = end - first
     present = (weight > 0) & (cells[:, 0] >= first)
@@ -167,7 +167,7 @@ def estimate(cells, weight, first: int, end: int, dose_first: bool,
     tie = (death == dose) & (death < NEVER)
     vaccinated = (dose < death) | (tie & dose_first)
 
-    # Letzter Tag im ungeimpften Risikokollektiv
+    # Last day in the unvaccinated risk set
     last = np.where(vaccinated, dose - 1, np.minimum(death, end - 1))
     hist = np.bincount(np.clip(last - first + 1, 0, n_days),
                        weights=w, minlength=n_days + 1)
@@ -182,25 +182,25 @@ def estimate(cells, weight, first: int, end: int, dose_first: bool,
 
     init = vaccinated & (dose <= end - tau if full else dose < end)
     if not init.any():
-        raise ValueError("Keine Initiierenden fuer diesen Horizont.")
+        raise ValueError("No initiators for this horizon.")
     per_day = np.bincount(dose[init] - first, weights=w[init], minlength=n_days)
     starts = np.flatnonzero(per_day)
     n_t = per_day[starts]
     n_init = n_t.sum()
 
-    # Arm 0: je Follow-up-Tag nur Trials, die noch beobachtet werden
+    # Arm 0: per follow-up day only trials that are still observed
     idx = starts[:, None] + np.arange(tau + 1)
     seen = idx[:, 1:] <= n_days
     idx = np.minimum(idx, n_days)
     if np.any((risk[np.minimum(idx[:, :-1], n_days - 1)] <= 0) & seen):
-        raise ValueError("Positivitaet verletzt: keine Ungeimpften unter Risiko.")
+        raise ValueError("Positivity violated: no unvaccinated at risk.")
     surv = np.exp(cum[idx] - cum[starts][:, None])
     num = n_t @ (surv[:, 1:] * seen)
     den = n_t @ (surv[:, :-1] * seen)
     ratio = np.divide(num, den, out=np.ones(tau), where=den > 0)
     s0 = np.concatenate([[1.0], np.cumprod(ratio)])
 
-    # Arm 1: Kaplan-Meier seit Dosis 1
+    # Arm 1: Kaplan-Meier since dose 1
     d_i, z_i, w_i = death[init], dose[init], w[init]
     last_k = np.minimum(d_i, end - 1) - z_i
     counts = np.bincount(np.minimum(last_k, tau), weights=w_i, minlength=tau + 1)
@@ -215,14 +215,14 @@ def estimate(cells, weight, first: int, end: int, dose_first: bool,
 
 
 def cumulative_rmst(survival: np.ndarray) -> np.ndarray:
-    """Trapezregel, Schrittweite 1 Tag, entlang der letzten Achse."""
+    """Trapezoidal rule, step size 1 day, along the last axis."""
     steps = (survival[..., 1:] + survival[..., :-1]) / 2
     zero = np.zeros(survival.shape[:-1] + (1,))
     return np.concatenate([zero, np.cumsum(steps, axis=-1)], axis=-1)
 
 
 def interval_ratio(s1, s0, a: int, b: int):
-    """Sterberisiko geimpft/ungeimpft in den Tagen a..b-1 (bei Lebenden an Tag a)."""
+    """Mortality risk vaccinated/unvaccinated in days a..b-1 (among survivors at day a)."""
     r1 = 1 - s1[..., b] / s1[..., a]
     r0 = 1 - s0[..., b] / s0[..., a]
     return np.divide(r1, r0, out=np.full(np.shape(r1), np.nan), where=r0 > 0)
@@ -249,7 +249,7 @@ def save(fig, title, ytitle, filename, xtitle="Days since dose 1 / trial start")
 
 
 def mark_thin(fig, seen) -> None:
-    """Gepunktete Linie, ab der unter 10 % der Initiierenden beobachtet sind."""
+    """Dotted line from which less than 10% of the initiators are observed."""
     thin = np.flatnonzero(seen < 0.10)
     if thin.size:
         fig.add_vline(x=int(thin[0]) + 1, line=dict(color="gray", dash="dot"))
@@ -284,7 +284,7 @@ def make_plots(res: dict, label: str, suffix: str, tau: int) -> None:
     save(fig, f"ΔRMST(t), {label} (not adjusted for HVE)",
          "ΔRMST(t) (days)", f"{NAME}_DeltaRMST_{tag}.html")
 
-    # 2 und 3: RMST- und Ueberlebenskurven
+    # 2 and 3: RMST and survival curves
     for kind, y1, y0, q1, q0, title, ytitle in (
         ("RMST_curves", rmst1, rmst0, boot1, boot0,
          "Restricted Mean Survival Time", "RMST(t) (days)"),
@@ -302,7 +302,7 @@ def make_plots(res: dict, label: str, suffix: str, tau: int) -> None:
         mark_thin(fig, res["seen"])
         save(fig, f"{title}, {label}", ytitle, f"{NAME}_{kind}_{tag}.html")
 
-    # 4: Risikoverhaeltnis nach Abstand zur Dosis (HVE-Diagnose)
+    # 4: Risk ratio by time since dose (HVE diagnosis)
     parts = intervals(tau)
     point = np.array([interval_ratio(s1, s0, a, b) for a, b in parts])
     ci = np.array([bounds(interval_ratio(b1, b0, a, b)) for a, b in parts])
@@ -331,15 +331,15 @@ def make_comparison(results: dict, tau: int) -> None:
 
 
 # =============================================================================
-# HAUPTPROGRAMM
+# MAIN PROGRAM
 # =============================================================================
 def horizon_for(cells, counts, first: int, end: int, tau: int) -> int:
-    """Kuerzt den langen Horizont, bis MIN_AT_RISK Initiierende beobachtbar sind."""
+    """Shortens the long horizon until MIN_AT_RISK initiators are observable."""
     death, dose = cells[:, 0], cells[:, 1]
     init = (dose < death) & (dose < end) & (death >= first)
     follow = np.repeat(end - dose[init], counts[init])
     if follow.size < MIN_AT_RISK:
-        raise ValueError("Zu wenige Initiierende fuer den langen Horizont.")
+        raise ValueError("Too few initiators for the long horizon.")
     return int(min(tau, np.sort(follow)[-MIN_AT_RISK]))
 
 
@@ -347,9 +347,9 @@ def analyse_horizon(label, cells, counts, first, end, tau, full,
                     total_doses) -> dict:
     suffix = DATA_CONFIG[label][1]
     end_date = (pd.Timestamp(STUDY_START) + pd.Timedelta(days=end)).date()
-    mode = "nur volles Follow-up" if full else "administrativ zensiert"
-    report = [f"Datensatz={label} | Jahrgang={AGE_REF_YEAR - AGE} | TAU={tau} "
-              f"({mode}) | Ende={end_date} | N_BOOT={N_BOOT} | ohne Geschlecht"]
+    mode = "full follow-up only" if full else "administratively censored"
+    report = [f"Dataset={label} | Cohort={AGE_REF_YEAR - AGE} | TAU={tau} "
+              f"({mode}) | End={end_date} | N_BOOT={N_BOOT} | without sex"]
     primary = None
     for rule, dose_first in (("death_first", False), ("dose_first", True)):
         args = (first, end, dose_first, tau, full)
@@ -368,20 +368,20 @@ def analyse_horizon(label, cells, counts, first, end, tau, full,
         low, high = bounds(delta_boot)
 
         report += [
-            f"--- Regel bei Gleichstand: {rule} ---",
-            f"Initiierende: {n_init:,.0f} von {total_doses:,} ersten Dosen; "
-            f"Anteil mit Follow-up bis Tag {tau}: {seen[-1]:.1%}",
-            f"Delta RMST({tau}): {delta[-1]:.3f} Tage je Geimpftem "
-            f"[95%-KI {low[-1]:.3f}; {high[-1]:.3f}]",
+            f"--- Tie-breaking rule: {rule} ---",
+            f"Initiators: {n_init:,.0f} of {total_doses:,} first doses; "
+            f"share with follow-up up to day {tau}: {seen[-1]:.1%}",
+            f"Delta RMST({tau}): {delta[-1]:.3f} days per vaccinated "
+            f"[95% CI {low[-1]:.3f}; {high[-1]:.3f}]",
         ]
         if full:
             lo_l, hi_l = bounds(delta_boot[:, -1] * nb)
-            report.append(f"Summe Lebenstage: {delta[-1] * n_init:,.0f} "
+            report.append(f"Total life days: {delta[-1] * n_init:,.0f} "
                           f"[{lo_l:,.0f}; {hi_l:,.0f}]")
         for a, b in intervals(tau):
             lo, hi = bounds(interval_ratio(b1, b0, a, b))
             report.append(
-                f"Risikoverhaeltnis Tage {a}-{b - 1}: "
+                f"Risk ratio days {a}-{b - 1}: "
                 f"{float(interval_ratio(s1, s0, a, b)):.3f} [{lo:.3f}; {hi:.3f}]")
 
         pd.DataFrame({
@@ -397,7 +397,7 @@ def analyse_horizon(label, cells, counts, first, end, tau, full,
         }).to_csv(OUT_DIR / f"RMST_AG{AGE}{suffix}_T{tau}_{rule}.csv",
                   index=False)
 
-        if primary is None:          # Plots: Regel death_first
+        if primary is None:          # Plots: rule death_first
             primary = {"s1": s1, "s0": s0, "b1": b1, "b0": b0, "seen": seen}
 
     text = "\n".join(report)
@@ -409,18 +409,18 @@ def analyse_horizon(label, cells, counts, first, end, tau, full,
 
 
 def analyse(label: str) -> dict:
-    """Rechnet alle Horizonte fuer einen Datensatz."""
+    """Computes all horizons for a dataset."""
     path = DATA_CONFIG[label][0]
     print(f"\n================ {label} ================")
     if not path.exists():
-        print(f"WARNUNG: Datei fehlt, uebersprungen: {path}")
+        print(f"WARNING: File missing, skipped: {path}")
         return {}
 
     people, end = load_people(path)
     cells, counts = to_cells(people)
     doses = cells[cells[:, 1] < NEVER, 1]
     if doses.size == 0:
-        raise ValueError("Keine ersten Dosen gefunden.")
+        raise ValueError("No first doses found.")
     first = int(doses.min())
     total_doses = int((people.dose < NEVER).sum())
 
@@ -439,7 +439,7 @@ def main() -> None:
         same = {label: r[tau] for label, r in results.items() if tau in r}
         if len(same) > 1:
             make_comparison(same, tau)
-    print(f"\nHinweis: HVE ist nicht kontrolliert. Plots und Tabellen: {OUT_DIR}")
+    print(f"\nNote: HVE is not controlled. Plots and tables: {OUT_DIR}")
 
 
 if __name__ == "__main__":

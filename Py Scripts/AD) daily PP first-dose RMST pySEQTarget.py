@@ -1,75 +1,77 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Per-Protocol-RMST-Analyse (erste Dosis, tägliche Trials) mit pySEQTarget.
+Sequential daily Target Trials (first dose), Per-Protocol RMST, ATT.
 
-Abgeglichen mit der Dokumentation von pySEQTarget 0.14.8:
-    pip install -U "pySEQTarget[condense]==0.14.8"
+Division of labor:
+  pySEQTarget 0.14.8 : emulates the trials (expansion, eligibility, censoring
+                       upon later vaccination), in small batches.
+  This script        : saturated (non-parametric) estimator from these
+                       rows, standardization to the actual vaccination days,
+                       person-level bootstrap.
+  fit()/survival() of the library are NOT used: At daily resolution,
+  neither the full expansion nor condense=True fits into RAM.
 
-Zuerst mit TEST_MODE = True laufen lassen.
+Persons with the same (death day, dose day) have identical trials. Each
+combination is only emulated once and weighted by its person count.
+
+IMPORTANT: Health, sex and previous infection are not adjusted for
+(Healthy-Vaccinee effect). No causal vaccination effect.
+
+Requires: pip install "pySEQTarget==0.14.8" numpy pandas polars plotly
 """
 
 from __future__ import annotations
 
-import gc
-import traceback
 from datetime import date
-from importlib.metadata import version
 from pathlib import Path
 from typing import Optional
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 import polars as pl
-
 from pySEQTarget import SEQopts, SEQuential
 
 # =============================================================================
-# KONFIGURATION
+# CONFIGURATION
 # =============================================================================
-TEST_MODE = True          # True: kleine Stichprobe, nur zum Prüfen des Ablaufs
-TEST_PERSONS = 5_000
+TEST_PERSONS: Optional[int] = None   # e.g. 5_000 for a test run
 
 AGE = 70
 AGE_REF_YEAR = 2023
 STUDY_START = date(2020, 1, 1)
 
 DATA_SETS = ["real", "sim", "reclassified"]
-BASE = Path(r"C:\CechFOI-pySEQT")
+BASE = Path(r"C:\github\CechFOI-pySEQT")
 TERRA = BASE / "Terra"
 DATA_CONFIG = {
     "real": (TERRA / f"Vesely_106_202403141131_AG{AGE}.csv", ""),
-    "sim": (TERRA / f"AA) case3_sim_deaths_sim_real_doses_with_constraint_AG{AGE}.csv",
-            "_SIM"),
+    "sim": (TERRA / f"AA) case3_sim_deaths_sim_real_doses_with_constraint_AG{AGE}.csv", "_SIM"),
     "reclassified": (TERRA / f"AA) real_data_sim_dose_DeathOrAlive_reclassified_PCT5_uvx_as_vx_AG{AGE}.csv",
                      "_RECLASSIFIED"),
 }
 
-ADMIN_END_EXCLUSIVE: Optional[date] = None
-SAFETY_BUFFER = 30
+# Same end for all datasets, otherwise they are not comparable.
+ADMIN_END_EXCLUSIVE: Optional[date] = date(2022, 12, 1)
+SAFETY_BUFFER = 30                    # only if ADMIN_END_EXCLUSIVE = None
 
+# (tau, full): full=True -> only trials with complete follow-up.
 HORIZONS = [(180, True), (700, False)]
-MIN_AT_RISK = 50 if TEST_MODE else 500
+MIN_AT_RISK = 500                     # only for full=False
 CUTS = [0, 14, 28, 60, 90, 180, 365, 540, 700]
 
-N_BOOT = 5 if TEST_MODE else 500
-BOOT_FRACTION = 0.5       # m-out-of-n
-SELECTION_SAMPLE = 0.05   # Anteil der ungeimpften Person-Trials
-USE_CONDENSE = True       # benötigt torch
+N_BOOT = 1000
+CELLS_PER_BATCH = 100                 # smaller = less RAM (approx. 50,000 rows per cell)
 SEED = 20251231
 
 OUT_DIR = BASE / "Plot Results" / "AD) daily PP first-dose RMST pySEQTarget"
-if TEST_MODE:
-    OUT_DIR = OUT_DIR / "TEST"
-
+NAME = "AD) daily PP first-dose RMST"
 NEVER = 10**7
 
 
 # =============================================================================
-# DATEN LADEN
+# DATA
 # =============================================================================
 def to_day(text: pd.Series) -> tuple[np.ndarray, np.ndarray]:
     clean = text.fillna("").str.strip()
@@ -79,325 +81,431 @@ def to_day(text: pd.Series) -> tuple[np.ndarray, np.ndarray]:
     return days.fillna(NEVER).to_numpy(np.int64), bad.to_numpy()
 
 
-def load_people(path: Path) -> tuple[pd.DataFrame, int]:
+def load_people(path: Path) -> tuple[np.ndarray, np.ndarray, int]:
     wanted = {"Rok_narozeni", "DatumUmrti", "Datum_1"}
     raw = pd.read_csv(path, dtype=str, encoding="utf-8-sig",
                       usecols=lambda c: c.strip() in wanted)
     raw.columns = raw.columns.str.strip()
-    missing = wanted - set(raw.columns)
-    if missing:
-        raise ValueError(f"Fehlende Spalten: {sorted(missing)}")
-
-    birth = pd.to_numeric(raw["Rok_narozeni"], errors="coerce")
-    raw = raw[birth == AGE_REF_YEAR - AGE]
+    if wanted - set(raw.columns):
+        raise ValueError(f"Missing columns: {sorted(wanted - set(raw.columns))}")
+    raw = raw[pd.to_numeric(raw["Rok_narozeni"], errors="coerce") == AGE_REF_YEAR - AGE]
 
     death, bad_death = to_day(raw["DatumUmrti"])
     dose, bad_dose = to_day(raw["Datum_1"])
     keep = ~(bad_death | bad_dose)
     if not keep.all():
-        print(f"WARNUNG: {(~keep).sum():,} Zeilen mit unlesbarem Datum entfernt.")
+        print(f"WARNING: {(~keep).sum():,} rows with unreadable dates removed.")
+    death, dose = death[keep], dose[keep]
+    if not (death < NEVER).any() or not (dose < NEVER).any():
+        raise ValueError("No deaths or no first doses.")
 
-    people = pd.DataFrame({"death": death[keep], "dose": dose[keep]})
-    if people.empty:
-        raise ValueError("Keine Personen im gewählten Geburtsjahrgang.")
-    if not (people.death < NEVER).any() or not (people.dose < NEVER).any():
-        raise ValueError("Keine Todesfälle oder keine ersten Dosen gefunden.")
-
-    last_death = int(people.loc[people.death < NEVER, "death"].max())
-    last_dose = int(people.loc[people.dose < NEVER, "dose"].max())
+    last_death = death[death < NEVER].max()
+    last_complete = min(last_death, dose[dose < NEVER].max())
     if ADMIN_END_EXCLUSIVE is None:
-        end = min(last_death, last_dose) - SAFETY_BUFFER
+        end = int(last_complete) - SAFETY_BUFFER
     else:
         end = (ADMIN_END_EXCLUSIVE - STUDY_START).days
+        if end > last_death + 1:
+            print("WARNING: ADMIN_END_EXCLUSIVE is after the end of the data.")
 
-    origin = pd.Timestamp(STUDY_START)
-
-    def as_date(d: int) -> date:
-        return (origin + pd.Timedelta(days=int(d))).date()
-
-    print(f"Letzter Tod: {as_date(last_death)} | letzte erste Dosis: "
-          f"{as_date(last_dose)} | Ende (exklusiv): {as_date(end)}")
-
-    people.loc[people.death >= end, "death"] = NEVER
-    people.loc[people.dose >= end, "dose"] = NEVER
-
-    both = (people.death < NEVER) & (people.dose < NEVER)
-    print(f"Personen: {len(people):,} | Tode: {(people.death < NEVER).sum():,} "
-          f"| erste Dosen: {(people.dose < NEVER).sum():,}")
-    print(f"Tod und Dosis am selben Tag: "
-          f"{(both & (people.death == people.dose)).sum():,} | "
-          f"Dosis NACH Todesdatum (Datenfehler): "
-          f"{(both & (people.dose > people.death)).sum():,}")
-    return people, end
+    death = np.where(death >= end, NEVER, death)
+    dose = np.where(dose >= end, NEVER, dose)
+    months = (pd.Timestamp(STUDY_START)
+              + pd.to_timedelta(death[death < NEVER], unit="D")).to_period("M")
+    print("Deaths per month before the end:")
+    print(pd.Series(months).value_counts().sort_index().tail(12).to_string())
+    print(f"Persons: {death.size:,} | Deaths: {(death < NEVER).sum():,} | "
+          f"first doses: {(dose < NEVER).sum():,} | "
+          f"Death on dose day: {((death == dose) & (dose < NEVER)).sum():,} | "
+          f"Dose after death: {((dose > death) & (dose < NEVER)).sum():,}")
+    return death, dose, end
 
 
-# =============================================================================
-# LONG-FORMAT
-# =============================================================================
-def prepare_seq_data(people: pd.DataFrame, first_day: int, end_day: int,
-                     tau: int, dose_first: bool) -> pl.DataFrame:
-    """
-    Eine Zeile pro Person und Tag, time beginnt bei 0 und ist lückenlos.
-
-    tx_init  = Behandlungs-STATUS: ab dem Dosistag dauerhaft 1.
-    eligible = zu Tagesbeginn lebend und noch ungeimpft.
-    """
-    death = people["death"].to_numpy(np.int64)
-    dose = people["dose"].to_numpy(np.int64)
-
-    # Dosis nach dem Tod ignorieren; am Todestag je nach Regel
+def apply_tie_rule(death, dose, dose_first: bool) -> np.ndarray:
     ignore = (dose > death) if dose_first else (dose >= death)
-    dose = np.where(ignore, NEVER, dose)
-
-    # Zeilen nach Dosis + tau werden von keinem Trial mehr benötigt
-    last = np.minimum(np.minimum(death, end_day - 1), dose + tau + 1)
-    length = np.clip(last - first_day + 1, 0, None)
-
-    ids = np.repeat(np.arange(len(people), dtype=np.int64), length)
-    starts = np.repeat(np.cumsum(length) - length, length)
-    times = np.arange(length.sum(), dtype=np.int64) - starts
-    day = first_day + times
-
-    return pl.DataFrame({
-        "id": ids,
-        "time": times,
-        "eligible": (day <= dose[ids]).astype(np.int8),
-        "tx_init": (day >= dose[ids]).astype(np.int8),
-        "outcome": (day == death[ids]).astype(np.int8),
-    })
+    return np.where(ignore, NEVER, dose)
 
 
 # =============================================================================
-# pySEQTarget
+# EMULATION WITH pySEQTarget
 # =============================================================================
-def extract_curves(km, tau: int) -> tuple[np.ndarray, np.ndarray]:
-    """Überlebenskurven (Tag 0..tau) für Arm 1 und Arm 0 aus km_data."""
-    if not isinstance(km, pd.DataFrame):
-        km = pd.DataFrame(km.to_dict(as_series=False))
+def emulate(death, dose, first: int, end: int, tau: int, full: bool) -> dict:
+    """
+    Lets pySEQTarget form and censor the sequential trials and summarizes
+    the rows per cell (days relative to first):
+      t1, len1, ev1 : Trial, follow-up days, death in arm 1  (t1 = -1: none)
+      last0, ev0    : last day uncensored at risk, death in arm 0 (-1: never)
+    """
+    n = death.size
+    stop = end - tau if full else end - 1
+    out = {"t1": np.full(n, -1), "len1": np.zeros(n, int), "ev1": np.zeros(n, bool),
+           "last0": np.full(n, -1), "ev0": np.zeros(n, bool)}
 
-    def fail(reason: str):
-        raise ValueError(f"km_data nicht lesbar ({reason}).\n"
-                         f"Spalten: {km.columns.tolist()}\n{km.head(10)}")
+    size = max(1, CELLS_PER_BATCH * 180 // max(tau, 180))   # long horizon: more rows
+    for lo in range(0, n, size):
+        d, z = death[lo:lo + size], dose[lo:lo + size]
+        # Person-days: until death / data end; initiators until dose + tau,
+        # all other vaccinated until the vaccination day (censoring row)
+        last = np.minimum(np.minimum(d, end - 1), np.where(z <= stop, z + tau, z))
+        length = np.clip(last - first + 1, 0, None)
+        if length.sum() == 0:
+            continue
+        ids = np.repeat(np.arange(d.size), length)
+        time = np.arange(length.sum()) - np.repeat(np.cumsum(length) - length, length)
+        day = first + time
+        data = pl.DataFrame({
+            "id": (ids + lo).astype(np.int32),
+            "time": time.astype(np.int32),
+            "eligible": ((day <= z[ids]) & (day <= stop)).astype(np.int8),
+            "tx_init": (day >= z[ids]).astype(np.int8),
+            "outcome": (day == d[ids]).astype(np.int8),
+        })
+        if data["eligible"].sum() == 0:
+            continue
+        # pySEQTarget requires both treatment values per call. The helper person
+        # is never eligible and therefore creates no trials.
+        helper = pl.DataFrame({"id": [n, n], "time": [0, 1], "eligible": [0, 0],
+                               "tx_init": [0, 1], "outcome": [0, 0]}, schema=data.schema)
+        data = pl.concat([data, helper])
 
-    arm_col = next((c for c in km.columns if str(c).startswith("tx_init")), None)
-    if arm_col is None or "followup" not in km.columns:
-        fail("Arm- oder followup-Spalte fehlt")
+        model = SEQuential(data, id_col="id", time_col="time", eligible_col="eligible",
+                           treatment_col="tx_init", outcome_col="outcome",
+                           method="censoring",
+                           parameters=SEQopts(followup_max=tau, weighted=False))
+        model.expand()
+        rows = model.DT.lazy().filter((pl.col("switch") != 1) & (pl.col("followup") < tau))
 
-    value_col, is_risk, data = None, False, km
-    if "survival" in km.columns:
-        value_col = "survival"
+        arm1 = (rows.filter(pl.col("tx_init_bas") == 1).group_by("id")
+                .agg(pl.col("trial").first(), pl.len().alias("n"),
+                     pl.col("outcome").max()).collect())
+        i = arm1["id"].to_numpy()
+        out["t1"][i] = arm1["trial"].to_numpy()
+        out["len1"][i] = arm1["n"].to_numpy()
+        out["ev1"][i] = arm1["outcome"].to_numpy() == 1
+
+        arm0 = (rows.filter(pl.col("tx_init_bas") == 0).group_by("id")
+                .agg((pl.col("trial") + pl.col("followup")).max().alias("last"),
+                     pl.col("outcome").max()).collect())
+        i = arm0["id"].to_numpy()
+        out["last0"][i] = arm0["last"].to_numpy()
+        out["ev0"][i] = arm0["outcome"].to_numpy() == 1
+
+        del model, data, rows
+        print(f"\r  pySEQTarget emulation: {min(lo + size, n):,}/{n:,} cells",
+              end="", flush=True)
+    print()
+    return out
+
+
+# =============================================================================
+# ESTIMATOR
+# =============================================================================
+def curves(em: dict, w, n_days: int, tau: int, full: bool):
+    """S1[0..tau], S0[0..tau], N initiators, proportion observed."""
+    n_trials = n_days - tau + 1 if full else n_days
+
+    m = em["last0"] >= 0
+    y0 = np.cumsum(np.bincount(em["last0"][m], w[m], n_days)[::-1])[::-1]
+    d0 = np.bincount(em["last0"][m & em["ev0"]], w[m & em["ev0"]], n_days)
+    h0 = np.divide(d0, y0, out=np.zeros(n_days), where=y0 > 0)
+
+    m = em["t1"] >= 0
+    n1 = np.bincount(em["t1"][m], w[m], n_trials)
+    total = n1.sum()
+    if total == 0:
+        raise ValueError("No initiators.")
+    ev = m & em["ev1"]
+    d1 = np.bincount(em["t1"][ev] * tau + em["len1"][ev] - 1, w[ev],
+                     n_trials * tau).reshape(n_trials, tau)
+
+    day = np.arange(n_trials)[:, None] + np.arange(tau)[None, :]
+    observed = day < n_days
+    clipped = np.minimum(day, n_days - 1)
+    if np.any((n1[:, None] > 0) & observed & (y0[clipped] <= 0)):
+        raise ValueError("Positivity violated: no unvaccinated at risk.")
+    s0_t = np.cumprod(1.0 - h0[clipped], axis=1)          # S0(k+1 | t)
+    s0_prev = np.c_[np.ones(n_trials), s0_t[:, :-1]]      # S0(k | t)
+
+    if full:
+        s1 = 1.0 - np.cumsum(d1.sum(axis=0)) / total
+        s0 = n1 @ s0_t / total
     else:
-        value_col = next((c for c in ["pred", "value"] if c in km.columns), None)
-        for col in km.columns:
-            labels = km[col].astype(str).str.lower()
-            if (labels == "survival").any():
-                data = km[labels == "survival"]
-                break
-            if (labels == "risk").any():
-                data, is_risk = km[labels == "risk"], True
-                break
-        else:
-            fail("weder Survival noch Risiko erkennbar")
-    if value_col is None:
-        fail("keine Wertespalte")
+        # Arm 1: Kaplan-Meier; Arm 0: weights n(t) * S0(k|t) of the still
+        # observable trials (as in the AC script)
+        y1 = (n1[:, None] - np.cumsum(d1, axis=1) + d1) * observed
+        risk = y1.sum(axis=0)
+        if (risk == 0).any():
+            raise ValueError("Horizon longer than the observed follow-up.")
+        s1 = np.cumprod(1.0 - (d1 * observed).sum(axis=0) / risk)
+        s0 = np.cumprod((n1 @ (s0_t * observed)) / (n1 @ (s0_prev * observed)))
 
-    arms = pd.to_numeric(data[arm_col].astype(str), errors="coerce")
-    curves = []
-    for level in (1, 0):
-        rows = data[arms == level].sort_values("followup")
-        if rows.empty or rows["followup"].duplicated().any():
-            fail(f"Arm {level} fehlt oder ist nicht eindeutig")
-        s = rows[value_col].to_numpy(float)
-        if is_risk:
-            s = 1.0 - s
-        if s[0] < 1.0 - 1e-12:           # Startpunkt S(0)=1 ergänzen
-            s = np.concatenate([[1.0], s])
-        if len(s) < tau + 1:
-            fail(f"Kurve endet bei Tag {len(s) - 1}, benötigt {tau}")
-        curves.append(s[:tau + 1])
-    return curves[0], curves[1]
+    seen = np.r_[1.0, (n1 @ observed) / total]
+    return np.r_[1.0, s1], np.r_[1.0, s0], total, seen
 
 
-def run_pyseqtarget(df: pl.DataFrame, tau: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
-    """Ein Lauf ohne internes Bootstrap; liefert S1 und S0."""
-    options = SEQopts(
-        km_curves=True,
-        # Per-Protocol braucht Gewichte: Zensierung hängt von der Kalenderzeit ab
-        weighted=True,
-        numerator="1",
-        denominator='cr(time, df=5, constraints="center")',
-        weight_p99=True,
-        # flexibles Outcome-Modell, Effekt darf sich über das Follow-up ändern
-        covariates=('tx_init_bas*cr(followup, df=6, constraints="center")'
-                    ' + cr(trial, df=5, constraints="center")'),
-        followup_max=tau,
-        selection_random=True,
-        selection_sample=SELECTION_SAMPLE,
-        condense=USE_CONDENSE,
-        seed=seed,
-        plot_type="survival",
-    )
-    model = SEQuential(
-        df,
-        id_col="id",
-        time_col="time",
-        eligible_col="eligible",
-        treatment_col="tx_init",
-        outcome_col="outcome",
-        method="censoring",
-        parameters=options,
-    )
-    model.expand()
-    model.fit()
-    model.survival()
-    km = model.collect().retrieve_data("km_data")
-    return extract_curves(km, tau)
+def rmst(s: np.ndarray) -> np.ndarray:
+    """Cumulative RMST (trapezoidal rule); 1D or 2D."""
+    steps = (s[..., 1:] + s[..., :-1]) / 2
+    return np.concatenate([np.zeros(s.shape[:-1] + (1,)), np.cumsum(steps, axis=-1)], axis=-1)
 
 
-# =============================================================================
-# RMST UND BOOTSTRAP
-# =============================================================================
-def cumulative_rmst(survival: np.ndarray) -> np.ndarray:
-    steps = (survival[1:] + survival[:-1]) / 2
-    return np.concatenate([[0.0], np.cumsum(steps)])
+def interval_ratio(s1, s0, a: int, b: int):
+    r1 = 1.0 - s1[..., b] / s1[..., a]
+    r0 = 1.0 - s0[..., b] / s0[..., a]
+    return np.divide(r1, r0, out=np.full(np.shape(r1), np.nan), where=r0 > 0)
 
 
-def interval_ratio(s1: np.ndarray, s0: np.ndarray, a: int, b: int) -> float:
-    r1 = 1 - s1[b] / s1[a]
-    r0 = 1 - s0[b] / s0[a]
-    return r1 / r0 if r0 > 0 else np.nan
+def bounds(x: np.ndarray) -> np.ndarray:
+    return np.nanpercentile(x, [2.5, 97.5], axis=0)
 
 
-def estimate(people: pd.DataFrame, first: int, end: int, tau: int,
-             dose_first: bool, seed: int) -> dict:
-    df = prepare_seq_data(people, first, end, tau, dose_first)
-    s1, s0 = run_pyseqtarget(df, tau, seed)
-    rmst1, rmst0 = cumulative_rmst(s1), cumulative_rmst(s0)
-    return {"s1": s1, "s0": s0, "rmst1": rmst1, "rmst0": rmst0,
-            "delta": rmst1 - rmst0}
+def intervals(tau: int) -> list[tuple[int, int]]:
+    cuts = [c for c in CUTS if c < tau] + [tau]
+    return list(zip(cuts[:-1], cuts[1:]))
 
 
-def bootstrap_ci(people: pd.DataFrame, first: int, end: int, tau: int,
-                 dose_first: bool, point: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
-    """
-    Personen-Bootstrap (m-out-of-n) über die komplette Pipeline.
-    Abweichungen vom Punktschätzer werden mit sqrt(m/n) reskaliert.
-    """
+def estimate(death, dose, end: int, tau: int, full: bool) -> dict:
+    """Emulation, point estimation and exact person-level bootstrap."""
+    first = int(dose[dose < NEVER].min())
+    cells, counts = np.unique(np.column_stack((death, dose)), axis=0, return_counts=True)
+    em = emulate(cells[:, 0], cells[:, 1], first, end, tau, full)
+    n_days = end - first
+
+    s1, s0, n_init, seen = curves(em, counts, n_days, tau, full)
+
     rng = np.random.default_rng(SEED)
-    n = len(people)
-    m = int(round(BOOT_FRACTION * n))
-    deltas = []
+    n = int(counts.sum())
+    b1 = np.empty((N_BOOT, tau + 1))
+    b0 = np.empty((N_BOOT, tau + 1))
+    bn = np.empty(N_BOOT)
     for b in range(N_BOOT):
-        sample = people.iloc[rng.integers(0, n, size=m)].reset_index(drop=True)
-        try:
-            res = estimate(sample, first, end, tau, dose_first, SEED + b + 1)
-            deltas.append(res["delta"])
-        except Exception as exc:
-            print(f"    Bootstrap {b + 1} fehlgeschlagen: {exc}")
-        gc.collect()
-        if (b + 1) % 10 == 0:
-            print(f"    Bootstrap {b + 1}/{N_BOOT}")
+        w = rng.multinomial(n, counts / n)
+        b1[b], b0[b], bn[b], _ = curves(em, w, n_days, tau, full)
 
-    if len(deltas) < 2:
-        nan = np.full(tau + 1, np.nan)
-        return nan, nan, len(deltas)
-    deviation = np.sqrt(m / n) * (np.asarray(deltas) - point)
-    low, high = point + np.percentile(deviation, [2.5, 97.5], axis=0)
-    return low, high, len(deltas)
-
-
-def horizon_for(people: pd.DataFrame, end_day: int, tau: int) -> int:
-    """Größtes t <= tau, bei dem noch MIN_AT_RISK Initiierende beobachtet sind."""
-    init = people[(people["dose"] < people["death"]) & (people["dose"] < end_day)]
-    follow = np.minimum(init["death"], end_day) - init["dose"]
-    if len(follow) < MIN_AT_RISK:
-        raise ValueError("Zu wenige Initiierende für den langen Horizont.")
-    return int(min(tau, np.sort(follow.to_numpy())[-MIN_AT_RISK]))
+    return {"s1": s1, "s0": s0, "b1": b1, "b0": b0, "n_init": n_init,
+            "n_init_boot": bn, "seen": seen}
 
 
 # =============================================================================
-# HAUPTPROGRAMM
+# SELF-TEST: against explicit trial-by-trial calculation
 # =============================================================================
-def analyse_dataset(label: str) -> list[dict]:
+def self_test() -> None:
+    rng = np.random.default_rng(1)
+    n, end, tau = 400, 60, 10
+    death = np.where(rng.random(n) < 0.4, rng.integers(0, end, n), NEVER)
+    dose = np.where(rng.random(n) < 0.7, rng.integers(5, end, n), NEVER)
+    dose = apply_tie_rule(death, dose, dose_first=False)
+    first = int(dose.min())
+
+    for full in (True, False):
+        stop = end - tau if full else end - 1
+        trials = []
+        for t in range(first, stop + 1):
+            arm1 = dose == t
+            arm0 = (death >= t) & (dose > t)
+            if not arm1.any():
+                continue
+            h0 = np.zeros(tau)
+            y1, d1 = np.zeros(tau), np.zeros(tau)
+            for k in range(tau):
+                d = t + k
+                if d >= end:
+                    break
+                r0 = arm0 & (death >= d) & (dose > d)
+                h0[k] = (r0 & (death == d)).sum() / max(r0.sum(), 1)
+                y1[k] = (arm1 & (death >= d)).sum()
+                d1[k] = (arm1 & (death == d)).sum()
+            trials.append((arm1.sum(), h0, y1, d1))
+
+        n1 = np.array([x[0] for x in trials], float)
+        h0 = np.array([x[1] for x in trials])
+        y1 = np.array([x[2] for x in trials])
+        d1 = np.array([x[3] for x in trials])
+        if full:
+            ref1 = 1 - np.cumsum(d1.sum(0)) / n1.sum()
+            ref0 = n1 @ np.cumprod(1 - h0, axis=1) / n1.sum()
+        else:
+            ref1 = np.cumprod(1 - d1.sum(0) / y1.sum(0))
+            obs = np.array([t + np.arange(tau) < end for t in range(first, stop + 1)
+                            if (dose == t).any()])
+            s_t = np.cumprod(1 - h0, axis=1)
+            prev = np.c_[np.ones(len(n1)), s_t[:, :-1]]
+            ref0 = np.cumprod((n1 @ (s_t * obs)) / (n1 @ (prev * obs)))
+
+        em = emulate(death, dose, first, end, tau, full)
+        s1, s0, _, _ = curves(em, np.ones(n), end - first, tau, full)
+        assert np.allclose(s1[1:], ref1) and np.allclose(s0[1:], ref0), "Self-test failed"
+    print("Self-test passed.")
+
+
+# =============================================================================
+# PLOTS
+# =============================================================================
+def add_band(fig, x, low, high, color):
+    fig.add_trace(go.Scatter(x=x, y=high, line=dict(width=0), showlegend=False, hoverinfo="skip"))
+    fig.add_trace(go.Scatter(x=x, y=low, line=dict(width=0), fill="tonexty", fillcolor=color,
+                             showlegend=False, hoverinfo="skip"))
+
+
+def save(fig, title, ytitle, filename, seen=None, xtitle="Days since trial start"):
+    if seen is not None and (seen < 0.10).any():
+        fig.add_vline(x=int(np.argmax(seen < 0.10)), line=dict(color="gray", dash="dot"))
+    fig.update_layout(title=title, xaxis_title=xtitle, yaxis_title=ytitle,
+                      template="plotly_white", hovermode="x unified")
+    fig.write_html(OUT_DIR / filename)
+
+
+def make_plots(res: dict, label: str, tag: str, tau: int) -> None:
+    days = np.arange(tau + 1)
+    s1, s0, b1, b0, seen = res["s1"], res["s0"], res["b1"], res["b0"], res["seen"]
+
+    fig = go.Figure()
+    add_band(fig, days, *bounds(rmst(b1) - rmst(b0)), "rgba(0,100,200,0.2)")
+    fig.add_trace(go.Scatter(x=days, y=rmst(s1) - rmst(s0), name="ΔRMST(t)",
+                             line=dict(color="black")))
+    fig.add_hline(y=0, line=dict(color="gray", dash="dash"))
+    save(fig, f"ΔRMST(t), {label}, unadjusted for health", "Days",
+         f"{NAME}_DeltaRMST_{tag}.html", seen)
+
+    for kind, y1, y0, q1, q0, ytitle in (
+        ("RMST_curves", rmst(s1), rmst(s0), rmst(b1), rmst(b0), "RMST(t) (Days)"),
+        ("Survival", s1, s0, b1, b0, "Survival"),
+    ):
+        fig = go.Figure()
+        for y, q, name, color, fill in (
+            (y1, q1, "Dose 1", "green", "rgba(0,150,0,0.2)"),
+            (y0, q0, "No dose 1", "red", "rgba(200,0,0,0.2)"),
+        ):
+            add_band(fig, days, *bounds(q), fill)
+            fig.add_trace(go.Scatter(x=days, y=y, name=name, line=dict(color=color)))
+        save(fig, f"{kind}, {label}", ytitle, f"{NAME}_{kind}_{tag}.html", seen)
+
+    parts = intervals(tau)
+    point = np.array([float(interval_ratio(s1, s0, a, b)) for a, b in parts])
+    ci = np.array([bounds(interval_ratio(b1, b0, a, b)) for a, b in parts])
+    fig = go.Figure(go.Scatter(
+        x=[f"{a}-{b - 1}" for a, b in parts], y=point, mode="markers",
+        marker=dict(size=10, color="black"),
+        error_y=dict(type="data", symmetric=False, array=ci[:, 1] - point,
+                     arrayminus=point - ci[:, 0]),
+    ))
+    fig.add_hline(y=1, line=dict(color="gray", dash="dash"))
+    save(fig, f"Risk ratio, {label}", "vaccinated / unvaccinated",
+         f"{NAME}_RiskRatio_{tag}.html", xtitle="Days since dose 1")
+
+
+def make_comparison(results: dict, tau: int) -> None:
+    fig = go.Figure()
+    colors = {"real": "black", "sim": "blue", "reclassified": "orange"}
+    for label, res in results.items():
+        fig.add_trace(go.Scatter(x=np.arange(tau + 1), y=rmst(res["s1"]) - rmst(res["s0"]),
+                                 name=label, line=dict(color=colors.get(label, "gray"))))
+    fig.add_hline(y=0, line=dict(color="gray", dash="dash"))
+    save(fig, "ΔRMST(t): real vs. test datasets", "Days",
+         f"{NAME}_Comparison_AG{AGE}_T{tau}.html")
+
+
+# =============================================================================
+# MAIN PROGRAM
+# =============================================================================
+def long_horizon(death, dose, end: int, tau: int) -> int:
+    init = (dose < NEVER) & (dose <= death)
+    follow = np.sort(end - dose[init])
+    if follow.size < MIN_AT_RISK:
+        raise ValueError("Too few initiators for the long horizon.")
+    return int(min(tau, follow[-MIN_AT_RISK]))
+
+
+def analyse_dataset(label: str) -> tuple[list[dict], dict]:
     path, suffix = DATA_CONFIG[label]
     print(f"\n================ {label} ================")
     if not path.exists():
-        print(f"WARNUNG: Datei fehlt, übersprungen: {path}")
-        return []
+        print(f"WARNING: File missing, skipped: {path}")
+        return [], {}
 
-    people, end = load_people(path)
-    first = int(people.loc[people["dose"] < NEVER, "dose"].min())
-    if TEST_MODE and len(people) > TEST_PERSONS:
-        people = people.sample(TEST_PERSONS, random_state=SEED).reset_index(drop=True)
+    death, dose_raw, end = load_people(path)
+    if TEST_PERSONS and death.size > TEST_PERSONS:
+        pick = np.random.default_rng(SEED).choice(death.size, TEST_PERSONS, replace=False)
+        death, dose_raw = death[pick], dose_raw[pick]
 
-    summary = []
-    for tau, full in HORIZONS:
-        used_tau = tau if full else horizon_for(people, end, tau)
-        print(f"\n--- Horizont TAU={used_tau} ---")
+    # Without ties, both rules are identical -> do not compute twice.
+    ties = ((death == dose_raw) & (dose_raw < NEVER)).any()
+    rules = [("death_first", False)] + ([("dose_first", True)] if ties else [])
 
-        for rule, dose_first in [("death_first", False), ("dose_first", True)]:
-            print(f"  Regel: {rule}")
+    summary, results = [], {}
+    for tau_wanted, full in HORIZONS:
+        for rule, dose_first in rules:
+            dose = apply_tie_rule(death, dose_raw, dose_first)
             try:
-                res = estimate(people, first, end, used_tau, dose_first, SEED)
-            except Exception:
-                traceback.print_exc()
+                tau = tau_wanted if full else long_horizon(death, dose, end, tau_wanted)
+                res = estimate(death, dose, end, tau, full)
+            except ValueError as exc:
+                print(f"WARNING: tau={tau_wanted}, {rule}: {exc}")
                 continue
 
-            low, high, n_ok = bootstrap_ci(people, first, end, used_tau,
-                                           dose_first, res["delta"])
-            print(f"  ΔRMST({used_tau}) = {res['delta'][-1]:.3f} Tage "
-                  f"[95%-KI {low[-1]:.3f}; {high[-1]:.3f}], {n_ok} Replikate")
+            s1, s0, b1, b0 = res["s1"], res["s0"], res["b1"], res["b0"]
+            delta = rmst(s1) - rmst(s0)
+            low, high = bounds(rmst(b1) - rmst(b0))
+            deaths = res["n_init"] * (s1[-1] - s0[-1])
+            d_low, d_high = bounds(res["n_init_boot"] * (b1[:, -1] - b0[:, -1]))
 
-            row = {"dataset": label, "rule": rule, "tau": used_tau,
-                   "delta_rmst_days": res["delta"][-1],
-                   "ci_low": low[-1], "ci_high": high[-1], "n_boot_ok": n_ok}
-            for a, b in zip(CUTS[:-1], CUTS[1:]):
-                if b <= used_tau:
-                    rr = interval_ratio(res["s1"], res["s0"], a, b)
-                    row[f"risk_ratio_{a}_{b - 1}"] = rr
-                    print(f"    Risikoverhältnis Tage {a}-{b - 1}: {rr:.3f}")
+            print(f"\n--- tau={tau}, {rule}, full={full}: N Initiators {res['n_init']:,.0f} ---")
+            print(f"  ΔRMST = {delta[-1]:.3f} days [{low[-1]:.3f}; {high[-1]:.3f}]")
+            print(f"  Difference in deaths (without minus with dose, unadjusted): "
+                  f"{deaths:,.0f} [{d_low:,.0f}; {d_high:,.0f}]")
+
+            row = {"dataset": label, "rule": rule, "tau": tau, "full_followup_required": full,
+                   "n_initiators": res["n_init"], "delta_rmst_days": delta[-1],
+                   "ci_low": low[-1], "ci_high": high[-1], "deaths_difference": deaths,
+                   "deaths_difference_ci_low": d_low, "deaths_difference_ci_high": d_high}
+            for a, b in intervals(tau):
+                rr = float(interval_ratio(s1, s0, a, b))
+                rr_low, rr_high = bounds(interval_ratio(b1, b0, a, b))
+                row[f"risk_ratio_{a}_{b - 1}"] = rr
+                print(f"    Risk ratio days {a}-{b - 1}: {rr:.3f} "
+                      f"[{rr_low:.3f}; {rr_high:.3f}]")
+                if a == 0 and b == 14 and rr_high < 1:
+                    print("    ATTENTION: Advantage already in days 0-13 -> speaks for "
+                          "Healthy-Vaccinee selection, not for vaccination effect.")
+            if full:
+                l_low, l_high = bounds((rmst(b1) - rmst(b0))[:, -1] * res["n_init_boot"])
+                print(f"  Total life days: {delta[-1] * res['n_init']:,.0f} "
+                      f"[{l_low:,.0f}; {l_high:,.0f}]")
             summary.append(row)
 
-            stem = f"AG{AGE}{suffix}_T{used_tau}_{rule}"
-            days = np.arange(used_tau + 1)
+            tag = f"AG{AGE}{suffix}_T{tau}_{rule}"
             pd.DataFrame({
-                "followup_day": days,
-                "survival_initiation": res["s1"],
-                "survival_no_initiation": res["s0"],
-                "rmst_initiation": res["rmst1"],
-                "rmst_no_initiation": res["rmst0"],
-                "delta_rmst_days": res["delta"],
-                "delta_ci_low": low,
-                "delta_ci_high": high,
-            }).to_csv(OUT_DIR / f"RMST_{stem}.csv", index=False)
+                "followup_day": np.arange(tau + 1),
+                "survival_initiation": s1, "survival_no_initiation": s0,
+                "rmst_initiation": rmst(s1), "rmst_no_initiation": rmst(s0),
+                "delta_rmst_days": delta, "delta_ci_low": low, "delta_ci_high": high,
+                "share_initiators_observed": res["seen"],
+            }).to_csv(OUT_DIR / f"RMST_{tag}.csv", index=False)
 
-            fig, ax = plt.subplots(figsize=(8, 4))
-            ax.plot(days, res["delta"], color="black", label="ΔRMST(t)")
-            ax.fill_between(days, low, high, color="black", alpha=0.15,
-                            label="95%-KI (punktweise)")
-            ax.axhline(0, color="gray", ls="--")
-            ax.set_xlabel("Tage seit Trial-Start")
-            ax.set_ylabel("ΔRMST(t) (Tage)")
-            ax.set_title(f"ΔRMST(t), {label}, TAU={used_tau} ({rule})")
-            ax.legend()
-            fig.savefig(OUT_DIR / f"DeltaRMST_{stem}.png", dpi=150,
-                        bbox_inches="tight")
-            plt.close(fig)
+            make_plots(res, f"{label}, {rule}", tag, tau)
+            if rule == "death_first":
+                results[tau] = res
 
-    return summary
+    return summary, results
 
 
 def main() -> None:
+    self_test()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"pySEQTarget {version('pySEQTarget')}")
-    if TEST_MODE:
-        print("*** TEST_MODE: Ergebnisse und KI sind NICHT interpretierbar ***")
 
-    summary = []
+    summary, all_results = [], {}
     for label in DATA_SETS:
-        summary.extend(analyse_dataset(label))
+        rows, res = analyse_dataset(label)
+        summary.extend(rows)
+        all_results[label] = res
         pd.DataFrame(summary).to_csv(OUT_DIR / f"Summary_AG{AGE}.csv", index=False)
-    print(f"\nFertig. {len(summary)} Analysen erfolgreich. Ergebnisse in: {OUT_DIR}")
+
+    for tau in sorted({t for r in all_results.values() for t in r}):
+        same = {label: r[tau] for label, r in all_results.items() if tau in r}
+        if len(same) > 1:
+            make_comparison(same, tau)
+
+    print(f"\nDone. {len(summary)} analyses. Results in: {OUT_DIR}")
 
 
 if __name__ == "__main__":

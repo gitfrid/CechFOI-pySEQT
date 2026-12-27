@@ -1,23 +1,23 @@
-Datensatz=sim | Jahrgang=1953 | TAU=689 (administrativ zensiert) | Ende=2022-12-01 | N_BOOT=500 | ohne Geschlecht
---- Regel bei Gleichstand: death_first ---
-Initiierende: 110,606 von 110,606 ersten Dosen; Anteil mit Follow-up bis Tag 689: 0.5%
-Delta RMST(689): -0.183 Tage je Geimpftem [95%-KI -1.195; 0.656]
-Risikoverhaeltnis Tage 0-13: 0.922 [0.721; 1.156]
-Risikoverhaeltnis Tage 14-27: 1.022 [0.778; 1.325]
-Risikoverhaeltnis Tage 28-59: 0.977 [0.803; 1.214]
-Risikoverhaeltnis Tage 60-89: 0.886 [0.716; 1.134]
-Risikoverhaeltnis Tage 90-179: 1.094 [0.940; 1.264]
-Risikoverhaeltnis Tage 180-364: 1.025 [0.915; 1.184]
-Risikoverhaeltnis Tage 365-539: 0.987 [0.866; 1.147]
-Risikoverhaeltnis Tage 540-688: 0.948 [0.643; 1.434]
---- Regel bei Gleichstand: dose_first ---
-Initiierende: 110,606 von 110,606 ersten Dosen; Anteil mit Follow-up bis Tag 689: 0.5%
-Delta RMST(689): -0.183 Tage je Geimpftem [95%-KI -1.195; 0.656]
-Risikoverhaeltnis Tage 0-13: 0.922 [0.721; 1.156]
-Risikoverhaeltnis Tage 14-27: 1.022 [0.778; 1.325]
-Risikoverhaeltnis Tage 28-59: 0.977 [0.803; 1.214]
-Risikoverhaeltnis Tage 60-89: 0.886 [0.716; 1.134]
-Risikoverhaeltnis Tage 90-179: 1.094 [0.940; 1.264]
-Risikoverhaeltnis Tage 180-364: 1.025 [0.915; 1.184]
-Risikoverhaeltnis Tage 365-539: 0.987 [0.866; 1.147]
-Risikoverhaeltnis Tage 540-688: 0.948 [0.643; 1.434]
+Dataset=sim | Cohort=1953 | TAU=689 (administratively censored) | End=2022-12-01 | N_BOOT=500 | without sex
+--- Tie-breaking rule: death_first ---
+Initiators: 110,606 of 110,606 first doses; share with follow-up up to day 689: 0.5%
+Delta RMST(689): -0.183 days per vaccinated [95% CI -1.195; 0.656]
+Risk ratio days 0-13: 0.922 [0.721; 1.156]
+Risk ratio days 14-27: 1.022 [0.778; 1.325]
+Risk ratio days 28-59: 0.977 [0.803; 1.214]
+Risk ratio days 60-89: 0.886 [0.716; 1.134]
+Risk ratio days 90-179: 1.094 [0.940; 1.264]
+Risk ratio days 180-364: 1.025 [0.915; 1.184]
+Risk ratio days 365-539: 0.987 [0.866; 1.147]
+Risk ratio days 540-688: 0.948 [0.643; 1.434]
+--- Tie-breaking rule: dose_first ---
+Initiators: 110,606 of 110,606 first doses; share with follow-up up to day 689: 0.5%
+Delta RMST(689): -0.183 days per vaccinated [95% CI -1.195; 0.656]
+Risk ratio days 0-13: 0.922 [0.721; 1.156]
+Risk ratio days 14-27: 1.022 [0.778; 1.325]
+Risk ratio days 28-59: 0.977 [0.803; 1.214]
+Risk ratio days 60-89: 0.886 [0.716; 1.134]
+Risk ratio days 90-179: 1.094 [0.940; 1.264]
+Risk ratio days 180-364: 1.025 [0.915; 1.184]
+Risk ratio days 365-539: 0.987 [0.866; 1.147]
+Risk ratio days 540-688: 0.948 [0.643; 1.434]

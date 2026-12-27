@@ -83,26 +83,52 @@ Two horizons are reported:
 | sim | 0.01 [-0.09; 0.11] | -0.18 [-1.19; 0.66] (t = 689) | 0.922 [0.721; 1.157] |
 | reclassified | 1.07 [0.94; 1.21] | 16.06 [14.59; 17.44] (t = 690) | 0.369 [0.281; 0.475] |
 <!-- RESULTS:END -->
+<!-- PLOTS:START -->
 
-### ΔRMST(t), long horizon
+### AC) Custom Estimator
 
+ΔRMST(t), long horizon
 | real | sim | reclassified |
-|---|---|---|
-| ![ΔRMST real](docs/rmst_seqtrial/real_delta.png) | ![ΔRMST sim](docs/rmst_seqtrial/sim_delta.png) | ![ΔRMST reclassified](docs/rmst_seqtrial/reclassified_delta.png) |
+| --- | --- | --- |
+| ![ΔRMST real](docs/rmst_seqtrial/ac_real_delta.png) | ![ΔRMST sim](docs/rmst_seqtrial/ac_sim_delta.png) | ![ΔRMST reclassified](docs/rmst_seqtrial/ac_reclassified_delta.png) |
 
-### Survival curves
-
+Survival curves
 | real | sim | reclassified |
-|---|---|---|
-| ![Survival real](docs/rmst_seqtrial/real_survival.png) | ![Survival sim](docs/rmst_seqtrial/sim_survival.png) | ![Survival reclassified](docs/rmst_seqtrial/reclassified_survival.png) |
+| --- | --- | --- |
+| ![Survival real](docs/rmst_seqtrial/ac_real_survival.png) | ![Survival sim](docs/rmst_seqtrial/ac_sim_survival.png) | ![Survival reclassified](docs/rmst_seqtrial/ac_reclassified_survival.png) |
 
-### RMST curves
-
+RMST curves
 | real | sim | reclassified |
-|---|---|---|
-| ![RMST real](docs/rmst_seqtrial/real_rmst.png) | ![RMST sim](docs/rmst_seqtrial/sim_rmst.png) | ![RMST reclassified](docs/rmst_seqtrial/reclassified_rmst.png) |
+| --- | --- | --- |
+| ![RMST real](docs/rmst_seqtrial/ac_real_rmst.png) | ![RMST sim](docs/rmst_seqtrial/ac_sim_rmst.png) | ![RMST reclassified](docs/rmst_seqtrial/ac_reclassified_rmst.png) |
 
-### Comparison
+Comparison (AC)
+![Comparison AC](docs/rmst_seqtrial/ac_comparison_delta.png)
+
+
+### AD) pySEQTarget
+
+ΔRMST(t), long horizon
+| real | sim | reclassified |
+| --- | --- | --- |
+| ![ΔRMST real](docs/rmst_seqtrial/ad_real_delta.png) | ![ΔRMST sim](docs/rmst_seqtrial/ad_sim_delta.png) | ![ΔRMST reclassified](docs/rmst_seqtrial/ad_reclassified_delta.png) |
+
+Survival curves
+| real | sim | reclassified |
+| --- | --- | --- |
+| ![Survival real](docs/rmst_seqtrial/ad_real_survival.png) | ![Survival sim](docs/rmst_seqtrial/ad_sim_survival.png) | ![Survival reclassified](docs/rmst_seqtrial/ad_reclassified_survival.png) |
+
+RMST curves
+| real | sim | reclassified |
+| --- | --- | --- |
+| ![RMST real](docs/rmst_seqtrial/ad_real_rmst.png) | ![RMST sim](docs/rmst_seqtrial/ad_sim_rmst.png) | ![RMST reclassified](docs/rmst_seqtrial/ad_reclassified_rmst.png) |
+
+Comparison (AD)
+![Comparison AD](docs/rmst_seqtrial/ad_comparison_delta.png)
+
+<!-- PLOTS:END -->
+
+Comparison
 
 ![ΔRMST comparison](docs/rmst_seqtrial/comparison_delta.png)
 
